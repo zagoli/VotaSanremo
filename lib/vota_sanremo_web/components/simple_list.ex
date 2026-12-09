@@ -5,11 +5,11 @@ defmodule VotaSanremoWeb.SimpleList do
   Renders a simple scrollable list.
   """
   attr :id, :string, default: ""
-  attr :item_click, :any, default: nil, doc: "the function for handling phx-click on each item"
+  attr :item_navigate, :any, default: nil, doc: "the function returning the path for each item"
   attr :class, :string, default: ""
 
   slot :item do
-    attr :click_target, :any, doc: "the item that will be passed to `item_click` and actions"
+    attr :click_target, :any, doc: "the item that will be passed to `item_navigate` and actions"
 
     attr :item_id, :string,
       doc: "The optional id of the html element containing the item and actions"
@@ -27,21 +27,22 @@ defmodule VotaSanremoWeb.SimpleList do
         :for={item <- @item}
         class={[
           "list-row flex items-center",
-          @item_click && "hover:bg-primary/5 cursor-pointer transition-colors"
+          @item_navigate && "hover:bg-primary/5 transition-colors"
         ]}
         id={Map.get(item, :item_id)}
       >
-        <div
-          class="flex-1"
-          phx-click={@item_click && @item_click.(item.click_target)}
-          role={if @item_click, do: "button"}
+        <.link
+          :if={@item_navigate}
+          class="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          navigate={@item_navigate.(item.click_target)}
         >
+          {render_slot(item)}
+        </.link>
+        <div :if={!@item_navigate} class="min-w-0 flex-1 [overflow-wrap:anywhere]">
           {render_slot(item)}
         </div>
 
-        <div :if={@action != []}>
-          {render_slot(@action, item.click_target)}
-        </div>
+        <div :if={@action != []}>{render_slot(@action, item.click_target)}</div>
       </li>
     </ul>
     """

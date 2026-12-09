@@ -416,9 +416,9 @@ defmodule VotaSanremoWeb.CoreComponents do
   def input(%{type: "select"} = assigns) do
     ~H"""
     <fieldset class={["fieldset", @container_class]}>
-      <legend :if={@label} class="fieldset-legend">{@label}</legend>
+      <label :if={@label} for={@id || @name} class="fieldset-legend">{@label}</label>
       <select
-        id={@id}
+        id={@id || (@label && @name)}
         name={@name}
         class={["select w-full", @errors != [] && "select-error", @class]}
         multiple={@multiple}
@@ -435,9 +435,9 @@ defmodule VotaSanremoWeb.CoreComponents do
   def input(%{type: "textarea"} = assigns) do
     ~H"""
     <fieldset class={["fieldset", @container_class]}>
-      <legend :if={@label} class="fieldset-legend">{@label}</legend>
+      <label :if={@label} for={@id || @name} class="fieldset-legend">{@label}</label>
       <textarea
-        id={@id}
+        id={@id || (@label && @name)}
         name={@name}
         class={[
           "textarea w-full min-h-24",
@@ -456,11 +456,11 @@ defmodule VotaSanremoWeb.CoreComponents do
   def input(assigns) do
     ~H"""
     <fieldset class={["fieldset", @container_class]}>
-      <legend :if={@label} class="fieldset-legend">{@label}</legend>
+      <label :if={@label} for={@id || @name} class="fieldset-legend">{@label}</label>
       <input
         type={@type}
         name={@name}
-        id={@id}
+        id={@id || (@label && @name)}
         value={Phoenix.HTML.Form.normalize_value(@type, @value)}
         class={
           @class ||
@@ -697,6 +697,7 @@ defmodule VotaSanremoWeb.CoreComponents do
       <.back navigate={~p"/posts"}>Back to posts</.back>
   """
   attr :navigate, :any, required: true
+  attr :class, :string, default: nil
   slot :inner_block, required: true
 
   def back(assigns) do
@@ -704,7 +705,7 @@ defmodule VotaSanremoWeb.CoreComponents do
     <div class="mt-8">
       <.link
         navigate={@navigate}
-        class="link link-primary link-hover text-sm font-semibold flex items-center gap-1"
+        class={["link link-primary link-hover text-sm font-semibold flex items-center gap-1", @class]}
       >
         <.icon name="hero-arrow-left-solid" class="size-3" />
         {render_slot(@inner_block)}

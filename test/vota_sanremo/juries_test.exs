@@ -105,11 +105,13 @@ defmodule VotaSanremo.JuriesTest do
       assert Juries.get_jury_invite_by_jury_and_user(jury, member) == nil
     end
 
-    test "member_exit/2 returns :error when invite is not present" do
+    test "member_exit/2 removes a member without an invite" do
       jury = jury_fixture()
       member = user_fixture()
       Juries.add_member(jury, member)
 
+      assert Juries.member_exit(jury, member) == :ok
+      refute Juries.member?(jury, member)
       assert Juries.member_exit(jury, member) == :error
     end
 
@@ -232,6 +234,51 @@ defmodule VotaSanremo.JuriesTest do
       assert "has already been taken" in errors_on(changeset).jury_id
     end
 
+    test "founder can reinvite a user after a decline without reactivating old links", %{
+      user: user,
+      jury: jury
+    } do
+      founder = VotaSanremo.Accounts.get_user!(jury.founder)
+      old = jury_invite_fixture(%{user_id: user.id, jury_id: jury.id, status: :pending})
+      assert {:ok, _} = Juries.decline_invite(old)
+      assert {:ok, new} = Juries.invite_member(jury, founder, user)
+      assert new.id != old.id
+      assert new.status == :pending
+      assert {:error, :not_pending} = Juries.accept_invite(old)
+      assert Juries.get_jury_invite!(new.id).status == :pending
+    end
+
+    test "founder can replace an accepted invitation if the user is no longer a member", %{
+      user: user,
+      jury: jury
+    } do
+      founder = VotaSanremo.Accounts.get_user!(jury.founder)
+      old = jury_invite_fixture(%{user_id: user.id, jury_id: jury.id, status: :accepted})
+      assert {:ok, new} = Juries.invite_member(jury, founder, user)
+      assert new.id != old.id
+      assert new.status == :pending
+      assert Juries.accept_invite(old) == nil
+    end
+
+    test "invitations reject non-founders, members and pending duplicates", %{
+      user: user,
+      jury: jury
+    } do
+      founder = VotaSanremo.Accounts.get_user!(jury.founder)
+      assert {:error, :not_authorized} = Juries.invite_member(jury, user, founder)
+      assert {:error, :self_invite} = Juries.invite_member(jury, founder, founder)
+      assert {:ok, _} = Juries.invite_member(jury, founder, user)
+      assert {:error, :already_invited} = Juries.invite_member(jury, founder, user)
+      assert {:ok, _} = Juries.add_member(jury, user)
+      assert {:error, :already_member} = Juries.invite_member(jury, founder, user)
+    end
+
+    test "an invitation cannot be sent to a deleted user", %{user: user, jury: jury} do
+      founder = VotaSanremo.Accounts.get_user!(jury.founder)
+      VotaSanremo.Repo.delete!(user)
+      assert {:error, :user_not_found} = Juries.invite_member(jury, founder, user)
+    end
+
     test "list_jury_pending_invites/1 returns pending invites for a jury", %{
       user: user,
       jury: jury
@@ -293,6 +340,30 @@ defmodule VotaSanremo.JuriesTest do
       # Use existing function to check user's juries
       user_juries = Juries.list_member_juries(user)
       assert Enum.any?(user_juries, fn j -> j.id == jury.id end)
+    end
+
+    test "accepting rolls back the invitation update if membership insertion fails", %{
+      user: user,
+      jury: jury
+    } do
+      invite = jury_invite_fixture(%{user_id: user.id, jury_id: jury.id, status: :pending})
+      assert {:ok, _} = Juries.add_member(jury, user)
+
+      assert_raise Ecto.ConstraintError, fn -> Juries.accept_invite(invite) end
+      assert Juries.get_jury_invite!(invite.id).status == :pending
+      assert Juries.member?(jury, user)
+    end
+
+    test "stale pending invitations cannot be accepted or declined again", %{
+      user: user,
+      jury: jury
+    } do
+      invite = jury_invite_fixture(%{user_id: user.id, jury_id: jury.id, status: :pending})
+      assert {:ok, _} = Juries.decline_invite(invite)
+      assert {:error, :not_pending} = Juries.accept_invite(invite)
+      assert {:error, :not_pending} = Juries.decline_invite(invite)
+      assert Juries.get_jury_invite!(invite.id).status == :declined
+      refute Juries.member?(jury, user)
     end
 
     test "decline_invite/1 declines the invite", %{user: user, jury: jury} do

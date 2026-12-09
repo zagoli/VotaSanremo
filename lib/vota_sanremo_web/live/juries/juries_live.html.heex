@@ -3,20 +3,19 @@
 
   <.link
     :if={@current_user}
-    class="btn btn-primary w-full mt-4"
+    class="btn btn-primary w-full mt-4 min-h-11"
     navigate={~p"/juries/personal"}
   >
     {dgettext("juries", "My Juries")}
   </.link>
-
   <%= if Enum.empty?(@top_juries) do %>
     <p class="mt-5">{dgettext("juries", "There are no juries yet.")}</p>
   <% else %>
-    <.simple_list id="top_juries" item_click={fn jury -> JS.navigate(~p"/juries/#{jury.id}") end}>
+    <.simple_list id="top_juries" item_navigate={fn jury -> ~p"/juries/#{jury.id}" end}>
       <:item :for={%{jury: jury, member_count: member_count} <- @top_juries} click_target={jury}>
-        <div class="flex justify-between">
-          <span>{jury.name}</span>
-          <span class="opacity-60">
+        <div class="flex justify-between gap-3">
+          <span class="min-w-0 [overflow-wrap:anywhere]">{jury.name}</span>
+          <span class="shrink-0 opacity-60">
             {case member_count do
               0 -> dgettext("juries", "No members")
               _ -> dngettext("juries", "One member", "%{count} members", member_count)

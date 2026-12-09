@@ -1,54 +1,108 @@
-<.header>
+<.header class="[&_h1]:[overflow-wrap:anywhere]">
   {dgettext("juries", "%{jury_name} members", jury_name: @jury.name)}
-  <:actions>
-    <.link
-      :if={@is_founder}
-      navigate={~p"/juries/#{@jury.id}/members/invite"}
-      title={dgettext("juries", "Invite a user")}
-    >
-      <.icon name="hero-user-plus" />
-    </.link>
-  </:actions>
 </.header>
 
-<%= if Enum.empty?(@jury.members) do %>
-  <p class="mt-3">{dgettext("juries", "There are no members yet.")}</p>
-<% else %>
-  <.simple_list
-    id="members"
-    class="mt-3"
-    item_click={fn member -> JS.navigate(~p"/users/profile/#{member.id}") end}
-  >
-    <:item :for={member <- @jury.members} click_target={member}>
-      <span>{member.username}</span>
-    </:item>
+<section class="mt-5">
+  <h2 class="font-semibold">{dgettext("juries", "Founder")}</h2>
 
-    <:action :let={member} :if={@is_founder}>
-      <button
-        title={dgettext("juries", "Remove member")}
-        phx-click="remove-member"
-        value={member.id}
-      >
-        <.icon name="hero-arrow-right-start-on-rectangle" />
-      </button>
-    </:action>
-  </.simple_list>
-<% end %>
+  <p class="mt-2 [overflow-wrap:anywhere]">{@founder.username}</p>
 
-<%= if @is_founder do %>
-  <%= if not Enum.empty?(@pending_invites) do %>
-    <h3 class="mt-4 font-semibold text-base-content">
-      {dgettext("juries", "Pending sent invites")}
-    </h3>
+  <p class="mt-1 text-sm">{dgettext("juries", "The founder's votes count for this jury.")}</p>
+</section>
 
-    <.simple_list id="pending-invites" class="mt-3">
-      <:item :for={invite <- @pending_invites}>
-        <span>{invite.user.username}</span>
+<section class="mt-6">
+  <h2 class="font-semibold">{dgettext("juries", "Members")}</h2>
+
+  <% members = Enum.reject(@jury.members, &(&1.id == @founder.id)) %>
+  <%= if Enum.empty?(members) do %>
+    <p class="mt-3">{dgettext("juries", "There are no members yet.")}</p>
+  <% else %>
+    <.simple_list
+      id="members"
+      class="mt-3"
+      item_navigate={fn member -> ~p"/users/profile/#{member.id}" end}
+    >
+      <:item :for={member <- members} click_target={member}>
+        <span>{member.username}</span>
       </:item>
+
+      <:action :let={member} :if={@is_founder}>
+        <button
+          type="button"
+          class="btn btn-ghost min-h-11 min-w-11"
+          aria-label={dgettext("juries", "Remove %{user}", user: member.username)}
+          phx-click="remove-member"
+          value={member.id}
+          data-confirm={
+            dgettext("juries", "Remove %{user} from %{jury}?",
+              user: member.username,
+              jury: @jury.name
+            )
+          }
+        >
+          {dgettext("juries", "Remove")}
+        </button>
+      </:action>
     </.simple_list>
   <% end %>
-<% end %>
+</section>
 
-<.back navigate={~p"/juries/#{@jury.id}"}>
+<section :if={@is_founder} class="mt-6">
+  <h2 class="font-semibold">{dgettext("juries", "Pending sent invites")}</h2>
+
+  <%= if Enum.empty?(@pending_invites) do %>
+    <p class="mt-3">{dgettext("juries", "There are no pending invitations.")}</p>
+  <% else %>
+    <.simple_list id="pending-invites" class="mt-3">
+      <:item :for={invite <- @pending_invites}>{invite.user.username}</:item>
+    </.simple_list>
+  <% end %>
+</section>
+
+<section :if={@is_founder} class="mt-6" id="invite-members">
+  <h2 class="font-semibold">{dgettext("juries", "Invite members")}</h2>
+
+  <.simple_form for={@search_form} id="search-jury-users-form" phx-change="search" class="mt-3">
+    <.input
+      field={@search_form[:username]}
+      label={dgettext("accounts", "Username")}
+      phx-debounce="300"
+      autocomplete="off"
+    />
+  </.simple_form>
+
+  <div aria-live="polite">
+    <p :if={@searched and Enum.empty?(@search_results)} class="mt-3">
+      {dgettext("juries", "No users found. Try another username.")}
+    </p>
+
+    <.simple_list :if={@search_results != []} id="search-results">
+      <:item :for={user <- @search_results} item_id={"user-#{user.id}"} click_target={user}>
+        {user.username}
+      </:item>
+
+      <:action :let={user}>
+        <%= case result_status(user, @jury, @pending_invites) do %>
+          <% :member -> %>
+            <span>{dgettext("juries", "Already a member")}</span>
+          <% :pending -> %>
+            <span>{dgettext("juries", "Invitation pending")}</span>
+          <% :available -> %>
+            <button
+              type="button"
+              class="btn btn-primary min-h-11 min-w-11"
+              aria-label={dgettext("juries", "Invite %{user}", user: user.username)}
+              phx-click="invite"
+              phx-value-user_id={user.id}
+            >
+              {dgettext("juries", "Invite")}
+            </button>
+        <% end %>
+      </:action>
+    </.simple_list>
+  </div>
+</section>
+
+<.back navigate={~p"/juries/#{@jury.id}"} class="min-h-11">
   {dgettext("juries", "Back to jury")}
 </.back>

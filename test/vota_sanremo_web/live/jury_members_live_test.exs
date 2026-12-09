@@ -60,7 +60,7 @@ defmodule VotaSanremoWeb.JuryMembersLiveTest do
       {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members")
 
       live
-      |> element("#members li div[role=button]", member.username)
+      |> element("#members li a", member.username)
       |> render_click()
 
       assert_redirect(live, ~p"/users/profile/#{member.id}")
@@ -70,6 +70,18 @@ defmodule VotaSanremoWeb.JuryMembersLiveTest do
   describe "Invite member" do
     setup [:register_and_log_in_user, :create_juries, :create_other_user]
 
+    test "user search has an associated label", %{conn: conn, jury: jury} do
+      {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members")
+
+      assert has_element?(
+               live,
+               "#search-jury-users-form label[for='username_username']",
+               "Username"
+             )
+
+      assert has_element?(live, "#search-jury-users-form input#username_username")
+    end
+
     test "It is possible to invite a member to a jury when founder", %{
       conn: conn,
       jury: jury,
@@ -77,36 +89,30 @@ defmodule VotaSanremoWeb.JuryMembersLiveTest do
     } do
       {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members")
 
-      assert {:ok, live, _html} =
-               live
-               |> element("a[title='Invite a user']")
-               |> render_click()
-               |> follow_redirect(conn, ~p"/juries/#{jury.id}/members/invite")
+      live
+      |> form("#search-jury-users-form", username: %{username: other_user.username})
+      |> render_change()
 
-      assert {:ok, _live, html} =
-               live
-               |> element("#user-#{other_user.id} a", "Invite")
-               |> render_click()
-               |> follow_redirect(conn, ~p"/juries/#{jury.id}/members/invite/#{other_user.id}")
-               |> follow_redirect(conn, ~p"/juries/#{jury.id}/members")
+      assert has_element?(
+               live,
+               "#user-#{other_user.id} button[aria-label='Invite #{other_user.username}']"
+             )
 
+      html = live |> element("#user-#{other_user.id} button", "Invite") |> render_click()
       assert html =~ "User invited"
+      assert has_element?(live, "#pending-invites", other_user.username)
+      assert has_element?(live, "#user-#{other_user.id}", "Invitation pending")
     end
 
     test "A founder cannot invite himself", %{conn: conn, user: user, jury: jury} do
-      {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members/invite")
+      {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members")
+
+      live
+      |> form("#search-jury-users-form", username: %{username: user.username})
+      |> render_change()
 
       refute live
-             |> has_element?("#user-#{user.id} a", "Invite")
-    end
-
-    test "A founder cannot invite himself via direct link", %{conn: conn, user: user, jury: jury} do
-      {:ok, _live, html} =
-        live(conn, ~p"/juries/#{jury.id}/members/invite/#{user.id}")
-        |> follow_redirect(conn, ~p"/juries/#{jury.id}/members")
-
-      refute html =~ "User invited"
-      assert html =~ "You cannot invite yourself!"
+             |> has_element?("#user-#{user.id}")
     end
 
     test "When not a founder, the button to invite a user is not present", %{
@@ -114,20 +120,86 @@ defmodule VotaSanremoWeb.JuryMembersLiveTest do
       other_jury: jury
     } do
       {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members")
-      refute live |> element("a", "Invite a user") |> has_element?()
+      refute has_element?(live, "#search-jury-users-form")
     end
 
-    test "When not a founder, it is not possible to invite a user in a jury via direct link", %{
+    test "search shows member and pending states, and explains empty results", %{
+      conn: conn,
+      jury: jury,
+      other_user: other_user
+    } do
+      VotaSanremo.Juries.add_member(jury, other_user)
+      {:ok, live, _} = live(conn, ~p"/juries/#{jury.id}/members")
+
+      live
+      |> form("#search-jury-users-form", username: %{username: other_user.username})
+      |> render_change()
+
+      assert has_element?(live, "#user-#{other_user.id}", "Already a member")
+      refute has_element?(live, "#user-#{other_user.id} button", "Invite")
+
+      html =
+        live
+        |> form("#search-jury-users-form", username: %{username: "noresults123"})
+        |> render_change()
+
+      assert html =~ "No users found. Try another username."
+    end
+
+    test "a declined user can be invited again from search", %{
+      conn: conn,
+      jury: jury,
+      other_user: other_user
+    } do
+      old =
+        jury_invite_fixture(%{jury_id: jury.id, user_id: other_user.id, status: :declined})
+
+      {:ok, live, _} = live(conn, ~p"/juries/#{jury.id}/members")
+
+      live
+      |> form("#search-jury-users-form", username: %{username: other_user.username})
+      |> render_change()
+
+      assert live |> element("#user-#{other_user.id} button", "Invite") |> render_click() =~
+               "User invited"
+
+      new = VotaSanremo.Juries.get_jury_invite_by_jury_and_user(jury, other_user)
+      assert new.id != old.id
+      assert new.status == :pending
+    end
+
+    test "an accepted invitation without membership can be replaced", %{
+      conn: conn,
+      jury: jury,
+      other_user: other_user
+    } do
+      old = jury_invite_fixture(%{jury_id: jury.id, user_id: other_user.id, status: :accepted})
+      {:ok, live, _} = live(conn, ~p"/juries/#{jury.id}/members")
+
+      live
+      |> form("#search-jury-users-form", username: %{username: other_user.username})
+      |> render_change()
+
+      assert live |> element("#user-#{other_user.id} button", "Invite") |> render_click() =~
+               "User invited"
+
+      new = VotaSanremo.Juries.get_jury_invite_by_jury_and_user(jury, other_user)
+      assert new.id != old.id
+      assert new.status == :pending
+      assert has_element?(live, "#user-#{other_user.id}", "Invitation pending")
+    end
+
+    test "a non-founder cannot forge an invitation or member removal event", %{
       conn: conn,
       other_jury: jury,
       other_user: other_user
     } do
-      {:ok, _live, html} =
-        live(conn, ~p"/juries/#{jury.id}/members/invite/#{other_user.id}")
-        |> follow_redirect(conn, ~p"/juries/#{jury.id}/members")
-
-      refute html =~ "User invited"
-      assert html =~ "You are not allowed to invite a user!"
+      VotaSanremo.Juries.add_member(jury, other_user)
+      {:ok, live, _} = live(conn, ~p"/juries/#{jury.id}/members")
+      render_hook(live, "invite", %{"user_id" => to_string(other_user.id)})
+      render_hook(live, "remove-member", %{"value" => to_string(other_user.id)})
+      assert VotaSanremo.Juries.member?(jury, other_user)
+      assert VotaSanremo.Juries.get_jury_invite_by_jury_and_user(jury, other_user) == nil
     end
   end
 
@@ -140,7 +212,7 @@ defmodule VotaSanremoWeb.JuryMembersLiveTest do
       other_user: other_user
     } do
       {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members")
-      assert has_element?(live, "h3", "Pending sent invites")
+      assert has_element?(live, "h2", "Pending sent invites")
       assert has_element?(live, "#pending-invites", other_user.username)
     end
 
@@ -167,9 +239,12 @@ defmodule VotaSanremoWeb.JuryMembersLiveTest do
 
       {:ok, live, _html} = live(conn, ~p"/juries/#{founded_jury.id}/members")
 
+      assert has_element?(live, "#members button[data-confirm]", "Remove")
+      assert has_element?(live, "#members button[aria-label='Remove #{member.username}']")
+
       html =
         live
-        |> element("#members li button[title='Remove member']")
+        |> element("#members li button", "Remove")
         |> render_click()
 
       assert html =~ "Member removed!"
@@ -186,7 +261,7 @@ defmodule VotaSanremoWeb.JuryMembersLiveTest do
 
       {:ok, live, _html} = live(conn, ~p"/juries/#{jury.id}/members")
 
-      refute has_element?(live, "#members li button[title='Remove member']")
+      refute has_element?(live, "#members li button", "Remove")
     end
   end
 end

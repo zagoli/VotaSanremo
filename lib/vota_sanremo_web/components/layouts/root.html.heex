@@ -25,11 +25,11 @@
 
       <div class="drawer-content flex flex-col">
         <!-- Navbar — branded navy -->
-        <div class="navbar navbar-brand sticky top-0 z-30 shadow-md">
+        <div class="navbar navbar-brand sticky top-0 z-30 px-1 shadow-md sm:px-2">
           <div class="flex-none">
             <label
               for="nav-drawer"
-              class="btn btn-ghost btn-circle"
+              class="btn btn-ghost btn-circle min-h-11 min-w-11"
               aria-label={dgettext("default", "Open menu")}
             >
               <.icon name="hero-bars-3" class="size-6" />
@@ -39,7 +39,7 @@
           <div class="flex-1">
             <.link
               navigate="/"
-              class="link text-xl font-bold tracking-tight flex items-center gap-2 ml-2 no-underline hover:no-underline"
+              class="link text-sm sm:text-xl font-bold tracking-tight flex items-center gap-1 sm:gap-2 sm:ml-2 no-underline hover:no-underline"
             >
               <.icon name="hero-star-solid" class="size-5 text-secondary" /> VotaSanremo
             </.link>
@@ -59,19 +59,19 @@
           </div>
           
 <!-- Language switcher & theme toggle -->
-          <div class="flex-none flex items-center gap-1 ml-2">
-            <div class="flex items-center gap-1">
-              <.link href={~p"/?lang=en"} title="English" class="btn btn-ghost btn-xs px-1">
+          <div class="flex-none flex items-center sm:gap-1 sm:ml-2">
+            <div class="flex items-center">
+              <.link href={~p"/?lang=en"} title="English" class="btn btn-ghost min-h-11 min-w-11 p-0">
                 <Flagpack.usa class="w-5 h-4" />
               </.link>
-              <.link href={~p"/?lang=it"} title="Italiano" class="btn btn-ghost btn-xs px-1">
+              <.link href={~p"/?lang=it"} title="Italiano" class="btn btn-ghost min-h-11 min-w-11 p-0">
                 <Flagpack.ita class="w-5 h-4" />
               </.link>
             </div>
             
 <!-- Theme toggle (light/dark) -->
             <label
-              class="swap swap-rotate btn btn-ghost btn-circle"
+              class="swap swap-rotate btn btn-ghost btn-circle min-h-11 min-w-11"
               title={dgettext("default", "Toggle theme")}
             >
               <input

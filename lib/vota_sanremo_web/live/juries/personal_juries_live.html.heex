@@ -1,36 +1,39 @@
-<div class="flex justify-between items-center">
+<div class="flex flex-wrap justify-between items-center gap-3">
   <.header>{dgettext("juries", "My Juries")}</.header>
 
-  <.link navigate={~p"/juries/new"} title={dgettext("juries", "Create a new jury")}>
-    <.icon name="hero-plus" />
-  </.link>
+  <div class="flex flex-wrap gap-2">
+    <.link class="btn btn-ghost min-h-11 min-w-11" navigate={~p"/juries/my_invites"}>
+      {dgettext("juries", "My invites")}
+    </.link>
+    <.link class="btn btn-primary min-h-11 min-w-11" navigate={~p"/juries/new"}>
+      {dgettext("juries", "Create a new jury")}
+    </.link>
+  </div>
 </div>
 
 <p :if={Enum.empty?(@founded_juries) and Enum.empty?(@member_juries)} class="mt-5">
   {dgettext("juries", "You have not created any juries and you are not a member of any jury.")}
 </p>
-
 <!-- Founded juries -->
 <%= if not Enum.empty?(@founded_juries) do %>
   <h2 class="mt-6 font-semibold text-base-content">{dgettext("juries", "You founded")}</h2>
 
   <.simple_list
     id="founded-juries"
-    item_click={fn jury -> JS.navigate(~p"/juries/#{jury.id}") end}
+    item_navigate={fn jury -> ~p"/juries/#{jury.id}" end}
   >
     <:item :for={jury <- @founded_juries} click_target={jury}>{jury.name}</:item>
   </.simple_list>
 <% end %>
-
 <!-- Member juries -->
 <%= if not Enum.empty?(@member_juries) do %>
   <h2 class="mt-6 font-semibold text-base-content">
     {dgettext("juries", "You are a member of")}
   </h2>
 
-  <.simple_list id="member-juries" item_click={fn jury -> JS.navigate(~p"/juries/#{jury.id}") end}>
+  <.simple_list id="member-juries" item_navigate={fn jury -> ~p"/juries/#{jury.id}" end}>
     <:item :for={jury <- @member_juries} click_target={jury}>{jury.name}</:item>
   </.simple_list>
 <% end %>
 
-<.back navigate={~p"/juries"}>{dgettext("juries", "Juries")}</.back>
+<.back navigate={~p"/juries"} class="min-h-11">{dgettext("juries", "Juries")}</.back>

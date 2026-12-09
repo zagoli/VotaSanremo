@@ -1,21 +1,30 @@
-<.header>
+<.header class="flex-wrap gap-3 [&>div]:min-w-0 [&>div]:max-w-full [&_h1]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]">
   {@jury.name}
   <:subtitle>{dgettext("juries", "Founded by %{founder}", founder: @founder.username)}</:subtitle>
 
   <:actions>
-    <button
-      :if={@is_member}
-      type="button"
-      title={dgettext("juries", "Exit from this jury")}
-      id="exit-jury"
-      phx-click="exit-jury"
-    >
-      <.icon name="hero-arrow-right-start-on-rectangle" />
-    </button>
-
-    <.link navigate={~p"/juries/#{@jury.id}/members"} title={dgettext("juries", "Members")}>
-      <.icon name="hero-users" />
-    </.link>
+    <div class="flex flex-wrap gap-2">
+      <button
+        :if={@is_member}
+        type="button"
+        class="btn btn-ghost min-h-11 min-w-11"
+        id="exit-jury"
+        phx-click="exit-jury"
+        data-confirm={dgettext("juries", "Leave %{jury}?", jury: @jury.name)}
+      >
+        {dgettext("juries", "Exit from this jury")}
+      </button>
+      <.link class="btn btn-ghost min-h-11 min-w-11" navigate={~p"/juries/#{@jury.id}/members"}>
+        {dgettext("juries", "Members")}
+      </.link>
+      <.link
+        :if={@is_founder}
+        class="btn btn-primary min-h-11 min-w-11"
+        navigate={~p"/juries/#{@jury.id}/members#invite-members"}
+      >
+        {dgettext("juries", "Invite members")}
+      </.link>
+    </div>
   </:actions>
 </.header>
 
@@ -27,6 +36,7 @@
         name="weighted-scores-flag"
         checked={@weighted?}
         label={dgettext("votes", "Weighted scores")}
+        container_class="[&_label]:min-h-11"
       />
     </.form>
   </section>
@@ -35,4 +45,4 @@
   <p class="mt-5">{dgettext("votes", "There are no votes to show yet.")}</p>
 <% end %>
 
-<.back navigate={~p"/juries"}>{dgettext("juries", "Back to juries")}</.back>
+<.back navigate={~p"/juries"} class="min-h-11">{dgettext("juries", "Back to juries")}</.back>

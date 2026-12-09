@@ -1,97 +1,144 @@
 defmodule VotaSanremoWeb.JuryMembersLive do
   use VotaSanremoWeb, :live_view
   import VotaSanremoWeb.SimpleList
-  alias VotaSanremo.Juries
-  alias VotaSanremo.Accounts
+  alias VotaSanremo.{Accounts, Juries, UserSearch}
 
   @impl true
   def mount(%{"jury_id" => jury_id}, _session, socket) do
+    jury = Juries.get_jury_with_members(jury_id)
+    user = socket.assigns.current_user
+    is_founder = not is_nil(user) and user.id == jury.founder
+
     {:ok,
      socket
-     |> assign_jury(jury_id)
-     |> assign_is_founder()
+     |> assign(:jury, jury)
+     |> assign(:founder, Accounts.get_user!(jury.founder))
+     |> assign(:is_founder, is_founder)
+     |> assign(:search_form, to_form(UserSearch.change_username()))
+     |> assign(:search_results, [])
+     |> assign(:searched, false)
      |> assign_pending_invites()}
   end
 
-  defp assign_is_founder(%{assigns: %{current_user: nil}} = socket) do
-    assign(socket, :is_founder, false)
-  end
-
-  defp assign_is_founder(%{assigns: %{current_user: user, jury: jury}} = socket) do
-    assign(socket, :is_founder, user.id === jury.founder)
-  end
-
-  defp assign_jury(socket, jury_id) do
-    assign(socket, :jury, Juries.get_jury_with_members(jury_id))
-  end
-
-  defp assign_pending_invites(%{assigns: %{is_founder: false}} = socket) do
-    socket
-  end
-
-  defp assign_pending_invites(%{assigns: %{jury: jury}} = socket) do
+  defp assign_pending_invites(%{assigns: %{is_founder: true, jury: jury}} = socket) do
     assign(socket, :pending_invites, Juries.list_jury_pending_invites(jury))
   end
 
+  defp assign_pending_invites(socket), do: assign(socket, :pending_invites, [])
+
   @impl true
-  def handle_params(
-        %{"jury_id" => jury_id, "user_id" => user_id},
-        _uri,
-        socket
-      ) do
+  def handle_event("search", %{"username" => params}, %{assigns: %{is_founder: true}} = socket) do
+    changeset = UserSearch.change_username(params)
+    term = Map.get(params, "username", "")
+
+    results =
+      if changeset.valid? do
+        Accounts.list_users_by_username(changeset)
+        |> Enum.reject(&(&1.id == socket.assigns.current_user.id))
+      else
+        []
+      end
+
     {:noreply,
      socket
-     |> invite_member(String.to_integer(jury_id), String.to_integer(user_id))
-     |> push_navigate(to: ~p"/juries/#{jury_id}/members")}
+     |> assign(:search_form, to_form(Map.put(changeset, :action, :validate)))
+     |> assign(:search_results, results)
+     |> assign(:searched, changeset.valid? and term != "")}
   end
 
   @impl true
-  def handle_params(_params, _uri, socket) do
-    {:noreply, socket}
-  end
+  def handle_event("invite", %{"user_id" => user_id}, %{assigns: %{is_founder: true}} = socket) do
+    user = Enum.find(socket.assigns.search_results, &(to_string(&1.id) == user_id))
 
-  defp invite_member(%{assigns: %{current_user: %{id: current_user_id}}} = socket, _, user_id)
-       when is_integer(user_id) and user_id == current_user_id do
-    socket |> put_flash(:error, dgettext("juries", "You cannot invite yourself!"))
-  end
-
-  defp invite_member(%{assigns: %{current_user: user}} = socket, jury_id, user_id)
-       when is_integer(jury_id) and is_integer(user_id) do
-    jury = Juries.get_jury!(jury_id)
-
-    if jury.founder !== user.id do
-      socket |> put_flash(:error, dgettext("juries", "You are not allowed to invite a user!"))
-    else
-      case Juries.create_jury_invite(%{status: :pending, jury_id: jury_id, user_id: user_id}) do
-        {:ok, invite} ->
-          recipient = Accounts.get_user!(user_id)
-
-          Juries.deliver_user_invite(recipient, %{
-            jury_name: jury.name,
-            accept_url: url(~p"/juries/my_invites/accept/#{invite.id}"),
-            decline_url: url(~p"/juries/my_invites/decline/#{invite.id}"),
-            my_invites_url: url(~p"/juries/my_invites")
-          })
-
-          socket |> put_flash(:info, dgettext("juries", "User invited"))
-
-        {:error, _} ->
-          socket |> put_flash(:error, dgettext("juries", "Error inviting user"))
+    socket =
+      if user do
+        invite_member(socket, user)
+      else
+        put_flash(socket, :error, dgettext("juries", "User not found. Search again."))
       end
+
+    {:noreply,
+     socket
+     |> assign(:jury, Juries.get_jury_with_members(socket.assigns.jury.id))
+     |> assign_pending_invites()}
+  end
+
+  @impl true
+  def handle_event("remove-member", %{"value" => member_id}, socket) do
+    %{jury: jury, current_user: current_user} = socket.assigns
+    member = Enum.find(jury.members, &(to_string(&1.id) == member_id))
+
+    if current_user && current_user.id == jury.founder && member do
+      case Juries.member_exit(jury, member) do
+        :ok ->
+          {:noreply,
+           socket
+           |> assign(:jury, Juries.get_jury_with_members(jury.id))
+           |> assign_pending_invites()
+           |> put_flash(:info, dgettext("juries", "Member removed!"))}
+
+        :error ->
+          {:noreply, put_flash(socket, :error, dgettext("juries", "Error removing member."))}
+      end
+    else
+      {:noreply, put_flash(socket, :error, dgettext("juries", "You cannot remove this member."))}
     end
   end
 
-  @impl true
-  def handle_event("remove-member", %{"value" => member_id}, %{assigns: %{jury: jury}} = socket) do
-    member = jury.members |> Enum.find(&(&1.id === String.to_integer(member_id)))
+  def handle_event(_event, _params, socket) do
+    {:noreply, put_flash(socket, :error, dgettext("juries", "You are not allowed to do this."))}
+  end
 
-    case Juries.member_exit(jury, member) do
-      :ok ->
-        {:noreply,
-         socket |> assign_jury(jury.id) |> put_flash(:info, dgettext("juries", "Member removed!"))}
+  defp invite_member(socket, user) do
+    %{jury: jury, current_user: founder} = socket.assigns
 
-      :error ->
-        {:noreply, socket |> put_flash(:error, dgettext("juries", "Error removing member."))}
+    case Juries.invite_member(jury, founder, user) do
+      {:ok, invite} ->
+        case Juries.deliver_user_invite(user, %{
+               jury_name: jury.name,
+               accept_url: url(~p"/juries/my_invites/accept/#{invite.id}"),
+               decline_url: url(~p"/juries/my_invites/decline/#{invite.id}"),
+               my_invites_url: url(~p"/juries/my_invites")
+             }) do
+          {:ok, _} ->
+            put_flash(socket, :info, dgettext("juries", "User invited"))
+
+          {:error, _} ->
+            put_flash(
+              socket,
+              :error,
+              dgettext(
+                "juries",
+                "The invitation was created, but the email could not be sent. Ask the user to check My invites."
+              )
+            )
+        end
+
+      {:error, :already_member} ->
+        put_flash(socket, :error, dgettext("juries", "This user is already a member."))
+
+      {:error, :already_invited} ->
+        put_flash(socket, :error, dgettext("juries", "This user already has an invitation."))
+
+      {:error, :self_invite} ->
+        put_flash(socket, :error, dgettext("juries", "You cannot invite yourself!"))
+
+      {:error, :user_not_found} ->
+        put_flash(socket, :error, dgettext("juries", "User not found. Search again."))
+
+      {:error, :not_authorized} ->
+        put_flash(socket, :error, dgettext("juries", "You are not allowed to invite a user!"))
+
+      {:error, _} ->
+        put_flash(socket, :error, dgettext("juries", "Error inviting user"))
+    end
+  end
+
+  defp result_status(user, jury, pending_invites) do
+    cond do
+      Enum.any?(jury.members, &(&1.id == user.id)) -> :member
+      Enum.any?(pending_invites, &(&1.user_id == user.id)) -> :pending
+      true -> :available
     end
   end
 end

@@ -15,6 +15,7 @@ defmodule VotaSanremoWeb.JuryLive do
      |> assign_founder()
      |> assign_weighted_flag(true)
      |> assign_scores()
+     |> assign_is_founder()
      |> assign_is_member()}
   end
 
@@ -24,6 +25,10 @@ defmodule VotaSanremoWeb.JuryLive do
 
   defp assign_founder(socket) do
     assign(socket, :founder, Accounts.get_user!(socket.assigns.jury.founder))
+  end
+
+  defp assign_is_founder(%{assigns: %{current_user: user, jury: jury}} = socket) do
+    assign(socket, :is_founder, not is_nil(user) and user.id == jury.founder)
   end
 
   defp assign_edition(socket) do
@@ -67,6 +72,10 @@ defmodule VotaSanremoWeb.JuryLive do
   end
 
   @impl true
+  def handle_event("exit-jury", _params, %{assigns: %{current_user: nil}} = socket) do
+    {:noreply, put_flash(socket, :error, dgettext("juries", "Error exiting the jury"))}
+  end
+
   def handle_event("exit-jury", _params, socket) do
     case Juries.member_exit(socket.assigns.jury, socket.assigns.current_user) do
       :ok ->

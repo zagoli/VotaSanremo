@@ -14,10 +14,10 @@
 >
   <.input field={@form[:name]} label={dgettext("juries", "Jury name")} phx-debounce="blur" />
   <:actions>
-    <.button type="submit" phx-disable-with={dgettext("juries", "Saving...")} class="w-full">
+    <.button type="submit" phx-disable-with={dgettext("juries", "Saving...")} class="w-full min-h-11">
       {dgettext("juries", "Save")}
     </.button>
   </:actions>
 </.simple_form>
 
-<.back navigate={~p"/juries"}>{dgettext("juries", "Juries")}</.back>
+<.back navigate={~p"/juries"} class="min-h-11">{dgettext("juries", "Juries")}</.back>

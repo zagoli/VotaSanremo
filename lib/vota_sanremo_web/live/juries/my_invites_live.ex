@@ -36,13 +36,18 @@ defmodule VotaSanremoWeb.MyInvitesLive do
         )
         |> assign_pending_invites()
 
+      {:error, :not_pending} ->
+        socket
+        |> put_flash(:error, dgettext("juries", "This invitation is no longer valid."))
+        |> assign_pending_invites()
+
       {:error, _} ->
         socket
         |> put_flash(:error, dgettext("juries", "Error while accepting this invite. Sorry!"))
 
       nil ->
         socket
-        |> put_flash(:error, dgettext("juries", "Error while accepting this invite. Sorry!"))
+        |> put_flash(:error, dgettext("juries", "This invitation is no longer valid."))
     end
   end
 
@@ -55,18 +60,26 @@ defmodule VotaSanremoWeb.MyInvitesLive do
         |> put_flash(:info, dgettext("juries", "Invite declined."))
         |> assign_pending_invites()
 
+      {:error, :not_pending} ->
+        socket
+        |> put_flash(:error, dgettext("juries", "This invitation is no longer valid."))
+        |> assign_pending_invites()
+
       {:error, _} ->
         socket
         |> put_flash(:error, dgettext("juries", "Error while declining this invite. Sorry!"))
 
       nil ->
         socket
-        |> put_flash(:error, dgettext("juries", "Error while accepting this invite. Sorry!"))
+        |> put_flash(:error, dgettext("juries", "This invitation is no longer valid."))
     end
   end
 
   defp invite_from_string_id(invites, invite_id)
        when is_binary(invite_id) and is_list(invites) do
-    Enum.find(invites, &(&1.id == String.to_integer(invite_id)))
+    case Integer.parse(invite_id) do
+      {id, ""} -> Enum.find(invites, &(&1.id == id))
+      _ -> nil
+    end
   end
 end

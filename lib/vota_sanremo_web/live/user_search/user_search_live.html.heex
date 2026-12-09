@@ -11,20 +11,9 @@
 
 <.simple_list
   :if={not Enum.empty?(@users)}
-  item_click={
-    @live_action == :search and fn user -> JS.navigate(~p"/users/profile/#{user.id}") end
-  }
+  item_navigate={fn user -> ~p"/users/profile/#{user.id}" end}
 >
   <:item :for={user <- @users} item_id={"user-#{user.id}"} click_target={user}>
     <span>{user.username}</span>
   </:item>
-
-  <:action :let={user}>
-    <.link
-      :if={@live_action == :invite}
-      navigate={~p"/juries/#{@jury_id}/members/invite/#{user.id}"}
-    >
-      {dgettext("juries", "Invite")}
-    </.link>
-  </:action>
 </.simple_list>

@@ -16,6 +16,8 @@ defmodule VotaSanremo.Juries.JuryInvite do
     jury_invite
     |> cast(attrs, [:status, :user_id, :jury_id])
     |> validate_required([:status, :user_id, :jury_id])
+    |> foreign_key_constraint(:user_id)
+    |> foreign_key_constraint(:jury_id)
     |> unique_constraint([:jury_id, :user_id])
   end
 end

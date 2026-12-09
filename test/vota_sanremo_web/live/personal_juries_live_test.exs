@@ -24,6 +24,20 @@ defmodule VotaSanremoWeb.PersonalJuriesLiveTest do
       assert html =~ "#{jury.name}"
     end
 
+    test "users can navigate to their invitations", %{conn: conn, user: user} do
+      invite = jury_invite_fixture(%{user_id: user.id, status: :pending})
+      jury = Juries.get_jury!(invite.jury_id)
+      {:ok, live, _html} = live(conn, ~p"/juries/personal")
+
+      assert {:ok, _live, html} =
+               live
+               |> element("a[href='/juries/my_invites']", "My invites")
+               |> render_click()
+               |> follow_redirect(conn, ~p"/juries/my_invites")
+
+      assert html =~ jury.name
+    end
+
     test "The page does not show the title of the juries founded by the user if there are none",
          %{conn: conn, founded_jury: jury} do
       Juries.delete_jury(jury)
@@ -52,7 +66,7 @@ defmodule VotaSanremoWeb.PersonalJuriesLiveTest do
       # Founded
       {:ok, live, _html} = live(conn, ~p"/juries/personal")
 
-      element(live, "#founded-juries li div[role=button]")
+      element(live, "#founded-juries li a")
       |> render_click()
 
       assert_redirect(live, ~p"/juries/#{founded_jury.id}")
@@ -60,7 +74,7 @@ defmodule VotaSanremoWeb.PersonalJuriesLiveTest do
       # Member
       {:ok, live, _html} = live(conn, ~p"/juries/personal")
 
-      element(live, "#member-juries li div[role=button]")
+      element(live, "#member-juries li a")
       |> render_click()
 
       assert_redirect(live, ~p"/juries/#{jury.id}")

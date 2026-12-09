@@ -9,7 +9,6 @@ defmodule VotaSanremo.Juries do
   alias VotaSanremo.Juries.Jury
   alias VotaSanremo.Accounts.User
   alias VotaSanremo.Juries.JuriesComposition
-  alias VotaSanremo.Accounts
   alias Ecto.Multi
 
   @doc """
@@ -268,6 +267,54 @@ defmodule VotaSanremo.Juries do
   end
 
   @doc """
+  Invites a user on behalf of the founder, replacing an inactive invite.
+  """
+  def invite_member(%Jury{} = jury, %User{} = founder, %User{} = user) do
+    Multi.new()
+    |> Multi.run(:jury, fn repo, _changes ->
+      locked_jury = lock_jury(repo, jury.id)
+
+      cond do
+        is_nil(locked_jury) or locked_jury.founder != founder.id ->
+          {:error, :not_authorized}
+
+        user.id == founder.id ->
+          {:error, :self_invite}
+
+        is_nil(repo.get(User, user.id)) ->
+          {:error, :user_not_found}
+
+        member?(locked_jury, user) ->
+          {:error, :already_member}
+
+        true ->
+          {:ok, locked_jury}
+      end
+    end)
+    |> Multi.run(:previous_invite, fn repo, %{jury: locked_jury} ->
+      case get_jury_invite_by_jury_and_user(locked_jury, user) do
+        %JuryInvite{status: status} = invite when status in [:declined, :accepted] ->
+          repo.delete(invite)
+
+        %JuryInvite{} ->
+          {:error, :already_invited}
+
+        nil ->
+          {:ok, nil}
+      end
+    end)
+    |> Multi.insert(
+      :invite,
+      JuryInvite.changeset(%JuryInvite{}, %{jury_id: jury.id, user_id: user.id, status: :pending})
+    )
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{invite: invite}} -> {:ok, invite}
+      {:error, _operation, reason, _changes} -> {:error, reason}
+    end
+  end
+
+  @doc """
   Updates a jury_invite.
 
   ## Examples
@@ -357,15 +404,24 @@ defmodule VotaSanremo.Juries do
       nil
   """
   def accept_invite(%JuryInvite{status: :pending} = invite) do
-    Multi.new()
-    |> Multi.update(:invite, change_jury_invite(invite, %{status: :accepted}))
-    |> Multi.run(:membership, fn _repo, %{invite: updated_invite} ->
-      add_member(
-        get_jury!(updated_invite.jury_id),
-        Accounts.get_user!(updated_invite.user_id)
-      )
+    invite
+    |> pending_invite_multi()
+    |> Multi.update(:invite, fn %{pending_invite: current} ->
+      change_jury_invite(current, %{status: :accepted})
+    end)
+    |> Multi.run(:membership, fn repo, %{invite: updated} ->
+      jury = repo.get!(Jury, updated.jury_id)
+      user = repo.get!(User, updated.user_id)
+      repo.insert(%JuriesComposition{jury: jury, user: user})
     end)
     |> Repo.transaction()
+    |> case do
+      {:ok, %{invite: updated, membership: membership}} ->
+        {:ok, %{invite: updated, membership: membership}}
+
+      {:error, _operation, reason, _changes} ->
+        {:error, reason}
+    end
   end
 
   def accept_invite(_invite), do: nil
@@ -384,9 +440,18 @@ defmodule VotaSanremo.Juries do
   """
   def decline_invite(%JuryInvite{status: :pending} = invite) do
     invite
-    |> change_jury_invite(%{status: :declined})
-    |> Repo.update()
+    |> pending_invite_multi()
+    |> Multi.update(:invite, fn %{pending_invite: current} ->
+      change_jury_invite(current, %{status: :declined})
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{invite: updated}} -> {:ok, updated}
+      {:error, _operation, reason, _changes} -> {:error, reason}
+    end
   end
+
+  def decline_invite(_invite), do: nil
 
   @doc """
   Removes a member from a jury, and deletes the jury invite.
@@ -401,13 +466,40 @@ defmodule VotaSanremo.Juries do
       :error
   """
   def member_exit(%Jury{} = jury, %User{} = user) do
-    with {_, _} <- remove_member(jury, user),
-         invite when not is_nil(invite) <- get_jury_invite_by_jury_and_user(jury, user),
-         {:ok, _} <- delete_jury_invite(invite) do
-      :ok
-    else
-      _ -> :error
+    invite_query = from ji in JuryInvite, where: ji.jury_id == ^jury.id and ji.user_id == ^user.id
+
+    membership_query =
+      from jc in JuriesComposition, where: jc.jury_id == ^jury.id and jc.user_id == ^user.id
+
+    Multi.new()
+    |> Multi.run(:jury, fn repo, _changes -> {:ok, lock_jury(repo, jury.id)} end)
+    |> Multi.run(:membership, fn repo, _changes ->
+      case repo.delete_all(membership_query) do
+        {1, _} -> {:ok, :removed}
+        _ -> {:error, :not_member}
+      end
+    end)
+    |> Multi.delete_all(:invites, invite_query)
+    |> Repo.transaction()
+    |> case do
+      {:ok, _changes} -> :ok
+      {:error, _operation, _reason, _changes} -> :error
     end
+  end
+
+  defp pending_invite_multi(invite) do
+    Multi.new()
+    |> Multi.run(:jury, fn repo, _changes -> {:ok, lock_jury(repo, invite.jury_id)} end)
+    |> Multi.run(:pending_invite, fn repo, _changes ->
+      case repo.get(JuryInvite, invite.id) do
+        %JuryInvite{status: :pending} = current -> {:ok, current}
+        _ -> {:error, :not_pending}
+      end
+    end)
+  end
+
+  defp lock_jury(repo, id) do
+    Jury |> where([j], j.id == ^id) |> lock("FOR UPDATE") |> repo.one()
   end
 
   @doc """
