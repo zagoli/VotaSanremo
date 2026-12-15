@@ -14,6 +14,14 @@ defmodule VotaSanremo.PerformersTest do
       assert Performers.list_performers() == [performer]
     end
 
+    test "list_performers/0 returns performers ordered by name" do
+      performer_b = performer_fixture(%{name: "B Performer"})
+      performer_a = performer_fixture(%{name: "A Performer"})
+      performer_c = performer_fixture(%{name: "C Performer"})
+
+      assert Performers.list_performers() == [performer_a, performer_b, performer_c]
+    end
+
     test "get_performer!/1 returns the performer with given id" do
       performer = performer_fixture()
       assert Performers.get_performer!(performer.id) == performer

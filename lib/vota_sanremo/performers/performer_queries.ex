@@ -12,6 +12,7 @@ defmodule VotaSanremo.Performers.Performer.Queries do
 
   def all(query \\ base()) do
     query
+    |> order_by([p], asc: p.name)
     |> Repo.all()
   end
 
