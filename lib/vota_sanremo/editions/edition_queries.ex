@@ -13,6 +13,7 @@ defmodule VotaSanremo.Editions.Edition.Queries do
 
   def all(query \\ base()) do
     query
+    |> order_by([edition], desc: edition.inserted_at)
     |> Repo.all()
   end
 

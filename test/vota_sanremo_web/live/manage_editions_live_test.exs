@@ -133,8 +133,15 @@ defmodule VotaSanremoWeb.ManageEditionsLiveTest do
 
     test "It is possible to add an evening to an edition", %{
       conn: conn,
-      editions: [edition | _]
+      editions: editions
     } do
+      edition =
+        Enum.max_by(
+          editions,
+          fn edition -> Enum.max_by(edition.evenings, & &1.date, Date).date end,
+          Date
+        )
+
       {:ok, live, _html} = live(conn, ~p"/admin/editions")
 
       button = live |> element("#edition-#{edition.id}-editor button[title='add an evening']")
@@ -148,6 +155,41 @@ defmodule VotaSanremoWeb.ManageEditionsLiveTest do
         |> Enum.find(&(&1.id == edition.id))
 
       assert Enum.count(updated_edition.evenings) == expected_count
+    end
+
+    test "The first evening uses the edition start date even when other editions have evenings",
+         %{conn: conn} do
+      edition = edition_fixture(%{start_date: ~D[2030-01-01]})
+      {:ok, live, _html} = live(conn, ~p"/admin/editions")
+
+      live
+      |> element("#edition-#{edition.id}-editor button[title='add an evening']")
+      |> render_click()
+
+      updated_edition = Enum.find(Editions.list_editions_with_evenings(), &(&1.id == edition.id))
+
+      assert [
+               %{
+                 date: ~D[2030-01-01],
+                 votes_start: ~U[2030-01-01 20:00:00Z],
+                 votes_end: ~U[2030-01-01 23:30:00Z]
+               }
+             ] = updated_edition.evenings
+    end
+
+    test "The next date follows the latest date in the same edition, not its highest number or another edition",
+         %{conn: conn} do
+      edition = edition_fixture()
+      evening_fixture(%{edition_id: edition.id, number: 1, date: ~D[2031-12-31]})
+      evening_fixture(%{edition_id: edition.id, number: 2, date: ~D[2031-01-01]})
+      {:ok, live, _html} = live(conn, ~p"/admin/editions")
+
+      live
+      |> element("#edition-#{edition.id}-editor button[title='add an evening']")
+      |> render_click()
+
+      updated_edition = Enum.find(Editions.list_editions_with_evenings(), &(&1.id == edition.id))
+      assert Enum.any?(updated_edition.evenings, &(&1.number == 3 and &1.date == ~D[2032-01-01]))
     end
 
     test "It is possible to delete an evening", %{

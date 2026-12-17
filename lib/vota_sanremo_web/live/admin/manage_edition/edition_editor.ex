@@ -67,12 +67,14 @@ defmodule VotaSanremoWeb.Admin.EditionEditorInternal do
 
   @impl true
   def handle_event("add_evening", _params, socket) do
+    evening_date = get_unique_evening_date(socket.assigns.edition)
+
     new_edition_attrs = %{
       edition_id: socket.assigns.edition.id,
       number: get_unique_evening_number(socket.assigns.edition),
-      date: get_unique_evening_date(),
-      votes_start: DateTime.utc_now(),
-      votes_end: DateTime.utc_now()
+      date: evening_date,
+      votes_start: DateTime.new!(evening_date, ~T[20:00:00], "Etc/UTC"),
+      votes_end: DateTime.new!(evening_date, ~T[23:30:00], "Etc/UTC")
     }
 
     {:ok, _evening} = Evenings.create_evening(new_edition_attrs)
@@ -103,10 +105,10 @@ defmodule VotaSanremoWeb.Admin.EditionEditorInternal do
     latest_number + 1
   end
 
-  defp get_unique_evening_date() do
-    case Evenings.get_latest_evening_date() do
-      nil -> Date.utc_today()
-      date -> Date.add(date, 1)
+  defp get_unique_evening_date(%Edition{evenings: evenings, start_date: start_date}) do
+    case Enum.max_by(evenings, & &1.date, Date, fn -> nil end) do
+      nil -> start_date
+      evening -> Date.add(evening.date, 1)
     end
   end
 
